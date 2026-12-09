@@ -2,10 +2,13 @@
   "name": "trade-ai-pro",
   "private": true,
   "scripts": {
-    "install:all": "npm --prefix frontend install && npm --prefix mock-engine install",
+    "install:all": "npm --prefix frontend install && npm --prefix engine install && npm --prefix mock-engine install",
+    "start": "npm --prefix frontend run build:engine && npm --prefix engine start",
+    "engine": "npm --prefix engine start",
     "dev": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
-    "test": "npm --prefix frontend test",
+    "test": "npm --prefix frontend test && npm --prefix engine test",
+    "reset": "npm --prefix engine run reset",
     "mock": "npm --prefix mock-engine start"
   }
 }

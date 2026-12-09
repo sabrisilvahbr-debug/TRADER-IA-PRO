@@ -1,84 +1,101 @@
 # TRADE AI PRO
 
-Escritório 3D minimalista que representa o motor de trading: agentes em bonecos quadrados
-trabalhando em cinco áreas (Trading Floor, Strategy Lab, Risk Control, Server Room e Pet Area),
-o mascote BIDU e um painel financeiro central. Tudo o que aparece vem do backend.
+Escritório 3D minimalista ligado a um **motor de trading em modo PAPER**: agentes em bonecos
+quadrados operam cripto com **preços reais da Binance** e **dinheiro simulado**. O mascote BIDU
+reage aos alertas de risco e um painel central mostra o financeiro.
 
-## Estrutura
+> **Nenhuma ordem real é enviada.** O motor não usa chave de API, não acessa conta de corretora e
+> se recusa a iniciar em outro modo que não PAPER. Resultados passados, mesmo em papel, não
+> garantem resultados futuros.
 
-```
-frontend/        app React + Three.js (escritório 3D)
-  src/office3d/  cena, personagens, BIDU, câmeras, interface, store e conexão
-mock-engine/     servidor de TESTE que imita o motor (valores SIMULATED)
-docs/            contrato de eventos, design e plano
-```
-
-## Rodar
+## Começar
 
 Requer Node 20.19 ou mais novo.
 
 ```bash
-npm run install:all          # instala frontend e servidor de teste
-npm run dev                  # abre o escritório em http://localhost:5173
+npm run install:all   # instala tudo (uma vez)
+npm start             # compila o escritório e liga o motor
 ```
 
-Sem backend configurado o escritório fica **OFFLINE** (mesas vazias, BIDU dormindo) e nenhum
-valor é exibido.
+Abra **http://localhost:8787**. O motor roda enquanto o terminal estiver aberto; `Ctrl+C` para e
+salva a carteira. Na próxima vez, ele continua de onde parou.
 
-### Com o servidor de teste
+## O que acontece
 
-```bash
-cp frontend/.env.example frontend/.env.local
-# edite frontend/.env.local:  VITE_OFFICE_WS_URL=ws://localhost:8787/office
+| Agente | Área | O que faz |
+|---|---|---|
+| Ana Souza | Trading Floor | BTC/USDT, cruzamento de médias 9/21 em velas de 5 min |
+| Bruno Lima | Trading Floor | ETH/USDT, RSI 14 (compra abaixo de 30, vende acima de 55), 5 min |
+| Carla Dias | Trading Floor | SOL/USDT, rompimento da máxima de 20 velas, 5 min |
+| Diego Alves | Trading Floor | BNB/USDT, cruzamento de médias 9/21, 15 min |
+| Elisa Rocha | Trading Floor | XRP/USDT, RSI 14, 5 min |
+| Fábio Nunes | Trading Floor | BTC/USDT, rompimento de 20 velas, 15 min |
+| Gabi Torres, Hugo Martins | Strategy Lab | testam 90 variações em até 1000 velas históricas reais e aprovam ou reprovam |
+| Íris Costa | Risk Control | representa o motor de risco |
 
-npm run mock                 # em um terminal
-npm run dev                  # em outro
-```
+- Sinais só na vela **fechada**; compras a mercado no preço de venda do livro (ask), vendas no de
+  compra (bid); taxa de 0,1% em cada ponta e lote mínimo reais da Binance.
+- Só compra e venda à vista, sem alavancagem e sem venda a descoberto.
 
-O servidor de teste envia agentes, operações e simulações aleatórias, **todos marcados como
-SIMULATED** e em modo SIMULATION. Para testar um fluxo específico:
+### Regras do motor de risco
 
-```bash
-MOCK_AUTO=0 npm run mock     # sem eventos aleatórios
-curl "localhost:8787/trigger/suspend?agent=ag-ana"   # limite de risco + suspensão
-curl "localhost:8787/trigger/resume?agent=ag-ana"
-curl "localhost:8787/trigger/goal?agent=ag-bruno"    # meta atingida
-curl "localhost:8787/trigger/pause"                  # sistema pausado
-```
+| Regra | Valor |
+|---|---|
+| Tamanho por operação | 12% do patrimônio (cerca de 12 USDT com 100 USDT) |
+| Posições abertas ao mesmo tempo | até 5 |
+| Stop por operação | 2% abaixo da entrada |
+| Perda do dia por agente | 2,5% do capital inicial → agente **suspenso** por 2 h (BIDU late) |
+| Perda do dia total | 6% → **pausa** novas entradas até a virada do dia (UTC); CAUTELA a partir de 70% |
+| Queda desde o pico | 15% → pausa |
+| Meta do dia por agente | 3% do valor de uma operação → comemoração |
 
-### Com o motor real
+Saídas (stop e sinal de venda) continuam funcionando mesmo com o sistema pausado.
 
-Defina `VITE_OFFICE_WS_URL` com o endereço WebSocket do motor. O formato das mensagens está em
-[`docs/office3d-event-contract.md`](docs/office3d-event-contract.md). Ao conectar, o motor deve
-mandar um `snapshot` com o estado completo.
+Com 100 USDT, cada operação é de cerca de 12 USDT: ganhos e perdas são de centavos, e as taxas
+pesam bastante.
 
 ## Comandos
 
 | Comando | O que faz |
 |---|---|
-| `npm run dev` | servidor de desenvolvimento |
-| `npm run build` | typecheck + build de produção em `frontend/dist` |
-| `npm test` | testes (reducer, validação de mensagens, caminhos, assentos, formatação) |
-| `npm run mock` | servidor de teste em `ws://localhost:8787/office` |
+| `npm start` | compila o escritório e liga o motor em http://localhost:8787 |
+| `npm run engine` | liga só o motor (usa o escritório já compilado) |
+| `npm run reset` | zera a carteira PAPER (guarda uma cópia da anterior) |
+| `npm test` | testes do escritório e do motor |
+| `npm run dev` | escritório em modo desenvolvimento (http://localhost:5173), conecta em `ws://localhost:8787/office` |
+| `npm run mock` | servidor de teste com eventos aleatórios SIMULATED, no lugar do motor |
+
+### Configuração (variáveis de ambiente do motor)
+
+| Variável | Padrão | |
+|---|---|---|
+| `PAPER_INITIAL_BALANCE` | `100` | saldo inicial em USDT (vale para carteira nova; use `npm run reset`) |
+| `PORT` / `HOST` | `8787` / `127.0.0.1` | onde o escritório abre (só no seu computador) |
+| `ENGINE_TICK_MS` | `15000` | intervalo entre verificações de preço |
+
+A carteira fica em `engine/data/state.json`.
+
+## Estrutura
+
+```
+frontend/        escritório 3D (React, Three.js, React Three Fiber, Zustand, Tailwind)
+engine/          motor PAPER: dados Binance, estratégias, risco, corretora de papel, servidor
+mock-engine/     servidor de teste com valores SIMULATED
+docs/            contrato de eventos, design e plano
+```
+
+O formato das mensagens entre motor e escritório está em
+[`docs/office3d-event-contract.md`](docs/office3d-event-contract.md).
 
 ## Regras do escritório
 
-- Somente leitura: nunca envia ordens nem altera limites. O modo LIVE é só uma etiqueta.
-- Nenhum número financeiro sem origem: todo valor mostra REAL, SIMULATED, PAPER, ESTIMATED ou
-  UNAVAILABLE; o que falta aparece como "—".
-- O BIDU só reage (late em limite de risco, comemora meta). Quem decide é o motor de risco.
-- Uma falha na cena 3D não derruba a interface nem a conexão.
+- Somente leitura: nunca envia ordens nem altera limites. Animações não têm ligação com operações.
+- Todo valor mostra a origem (REAL, SIMULATED, PAPER, ESTIMATED ou UNAVAILABLE); o que falta
+  aparece como "—". Sem conexão, tudo fica marcado como desatualizado.
+- O BIDU só reage. Quem decide é o motor de risco.
 
 ## Controles
 
-- **Isométrica** (padrão): arrastar gira pouco, roda do mouse/pinça aproxima, botão direito move.
+- **Isométrica** (padrão): arrastar gira pouco, roda do mouse ou pinça aproxima, botão direito move.
 - **Livre**: arrastar gira, roda aproxima, botão direito ou dois dedos movem, WASD/setas andam.
-- Clique em um agente para abrir o perfil. Botões de zoom e recentralizar no canto inferior.
-- Configurações: qualidade gráfica (automática, alta, leve) e nomes sobre os agentes.
-
-## Desempenho
-
-Geometrias em caixas criadas no código e compartilhadas, mesas/cadeiras/monitores
-instanciados, uma luz direcional com sombra 1024 (desligada no celular), sem partículas
-e sem pós-processamento, renderização limitada a 60 fps (30 no celular), DPR adaptativo e
-a cena 3D carregada depois da interface.
+- Clique em um agente para ver estratégia, resultado acumulado, histórico e motivo de suspensão.

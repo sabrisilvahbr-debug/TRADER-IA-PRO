@@ -72,7 +72,7 @@ function toFinance(v: unknown): Partial<FinanceInfo> | undefined {
   if (!isObj(v)) return undefined;
   const out: Partial<FinanceInfo> = {};
   const currency = text(v.currency);
-  if (currency && /^[A-Z]{3}$/.test(currency)) out.currency = currency;
+  if (currency && /^[A-Z]{3,5}$/.test(currency)) out.currency = currency;
   for (const key of FINANCE_KEYS) {
     const m = toMetric(v[key]);
     if (m) out[key] = m;

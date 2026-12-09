@@ -26,7 +26,7 @@ Todo valor financeiro é um `Metric`:
 Valor ausente, nulo, não numérico ou com origem desconhecida vira `UNAVAILABLE` e aparece
 como "—". O escritório nunca calcula nem estima valores.
 
-`winRate` é percentual de 0 a 100. `currency` é um código ISO de 3 letras (ex.: `BRL`);
+`winRate` é percentual de 0 a 100. `currency` é o código da moeda, de 3 a 5 letras (ex.: `BRL`, `USD`, `USDT`);
 sem ele, os valores aparecem sem símbolo de moeda.
 
 ## `snapshot` (obrigatório ao conectar)

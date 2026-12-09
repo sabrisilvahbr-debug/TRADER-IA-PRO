@@ -92,7 +92,22 @@ function saveSettings(s: Settings) {
   }
 }
 
-export const OFFICE_WS_URL: string | null = (import.meta.env.VITE_OFFICE_WS_URL as string | undefined)?.trim() || null;
+/**
+ * Endereço do motor. "auto" = mesmo servidor que entregou a página (quando o motor
+ * serve o escritório em http://localhost:8787).
+ */
+function resolveWsUrl(raw: string | undefined): string | null {
+  const v = raw?.trim();
+  if (!v) return null;
+  if (v === 'auto') {
+    if (typeof window === 'undefined') return null;
+    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    return `${proto}://${window.location.host}/office`;
+  }
+  return v;
+}
+
+export const OFFICE_WS_URL: string | null = resolveWsUrl(import.meta.env.VITE_OFFICE_WS_URL as string | undefined);
 
 let nonce = 0;
 

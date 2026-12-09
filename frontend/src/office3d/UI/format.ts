@@ -2,18 +2,22 @@ import type { Metric } from '../realtime/contract';
 
 const DASH = '—';
 
-const moneyFormatters = new Map<string, Intl.NumberFormat>();
+const moneyFormatters = new Map<string, (n: number) => string>();
+const plain = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function moneyFormatter(currency: string | null): Intl.NumberFormat {
+/** Moeda ISO (BRL, USD) usa o símbolo; códigos de cripto (USDT) vão depois do número. */
+function moneyFormatter(currency: string | null): (n: number) => string {
   const key = currency ?? '';
   let f = moneyFormatters.get(key);
   if (!f) {
-    try {
-      f = currency
-        ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency })
-        : new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    } catch {
-      f = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (!currency) f = (n) => plain.format(n);
+    else {
+      try {
+        const intl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency });
+        f = (n) => intl.format(n);
+      } catch {
+        f = (n) => `${plain.format(n)} ${currency}`;
+      }
     }
     moneyFormatters.set(key, f);
   }
@@ -22,7 +26,7 @@ function moneyFormatter(currency: string | null): Intl.NumberFormat {
 
 export function formatMoney(m: Metric | undefined, currency: string | null, withSign = false): string {
   if (!m || m.value === null) return DASH;
-  const text = moneyFormatter(currency).format(m.value);
+  const text = moneyFormatter(currency)(m.value);
   return withSign && m.value > 0 ? `+${text}` : text;
 }
 

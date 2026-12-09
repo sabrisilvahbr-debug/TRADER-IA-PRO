@@ -9,6 +9,11 @@ describe('format', () => {
     expect(nb(formatMoney({ value: -80.5, source: 'REAL' }, 'USD'))).toBe('-US$ 80,50');
   });
 
+  it('puts crypto codes after the number', () => {
+    expect(nb(formatMoney({ value: 12.345, source: 'PAPER' }, 'USDT', true))).toBe('+12,35 USDT');
+    expect(nb(formatMoney({ value: -0.26, source: 'PAPER' }, 'USDT'))).toBe('-0,26 USDT');
+  });
+
   it('formats money without a symbol when the backend sent no currency', () => {
     expect(formatMoney({ value: 1000, source: 'PAPER' }, null)).toBe('1.000,00');
   });
