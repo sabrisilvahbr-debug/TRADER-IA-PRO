@@ -1,14 +1,14 @@
 {
   // TRADE AI PRO — escritório 3D + motor PAPER na Cloudflare (plano gratuito).
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "trade-ai-pro",
-  "main": "src/worker.ts",
+  "name": "trader-ia-pro",
+  "main": "cloudflare/src/worker.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
 
-  // escritório compilado (npm run build). O Worker roda antes para exigir login.
+  // escritório compilado (npm run build na raiz). O Worker roda antes para exigir login.
   "assets": {
-    "directory": "../frontend/dist",
+    "directory": "frontend/dist",
     "binding": "ASSETS",
     "run_worker_first": true,
     "not_found_handling": "single-page-application"

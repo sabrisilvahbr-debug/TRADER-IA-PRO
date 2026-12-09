@@ -3,11 +3,11 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "TRADE AI PRO na Cloudflare: Worker (escritório + login) e Durable Object (motor PAPER).",
+  "description": "TRADE AI PRO na Cloudflare: Worker (escrit\u00f3rio + login) e Durable Object (motor PAPER).",
   "scripts": {
     "build": "npm --prefix ../frontend ci --no-audit --no-fund && npm --prefix ../frontend run build:engine",
-    "dev": "wrangler dev --test-scheduled",
-    "deploy": "npm run build && wrangler deploy",
+    "dev": "wrangler dev --config ../wrangler.jsonc --test-scheduled",
+    "deploy": "npm run build && wrangler deploy --config ../wrangler.jsonc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

@@ -11,7 +11,7 @@ export { OfficeEngine } from './officeEngine';
 const SETUP = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TRADE AI PRO</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e2e8f0;font:15px system-ui,sans-serif">
 <div style="max-width:420px;padding:24px"><h1 style="font-size:20px">TRADE AI PRO</h1>
-<p>Falta definir a senha de acesso. No painel da Cloudflare: <b>Workers &amp; Pages → trade-ai-pro → Settings → Variables and Secrets → Add</b>,
+<p>Falta definir a senha de acesso. No painel da Cloudflare: <b>Workers &amp; Pages → trader-ia-pro → Settings → Variables and Secrets → Add</b>,
 tipo <b>Secret</b>, nome <code>OFFICE_PASSWORD</code>, com pelo menos 10 caracteres.</p>
 <p style="color:#94a3b8">O motor PAPER já está rodando. Nenhuma ordem real é enviada.</p></div></body></html>`;
 

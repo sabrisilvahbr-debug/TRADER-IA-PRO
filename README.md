@@ -86,17 +86,18 @@ caber nos limites gratuitos.
 
 1. Em [dash.cloudflare.com](https://dash.cloudflare.com): **Workers & Pages → Create → Import a repository**,
    conecte o GitHub e escolha `TRADER-IA-PRO`.
-2. Nas configurações de build: **Root directory** `cloudflare`, **Build command** `npm run build`,
-   **Deploy command** `npx wrangler deploy`. Publique.
-3. No Worker `trade-ai-pro`: **Settings → Variables and Secrets → Add**, tipo **Secret**, nome
+2. Nas configurações de build: **Root directory** vazio (raiz do repositório), **Build command**
+   `npm run build`, **Deploy command** `npx wrangler deploy`. Publique. O nome do Worker precisa ser
+   `trader-ia-pro` (o mesmo do `wrangler.jsonc`).
+3. No Worker `trader-ia-pro`: **Settings → Variables and Secrets → Add**, tipo **Secret**, nome
    `OFFICE_PASSWORD` (mínimo 10 caracteres). Sem ela, o site mostra só uma página pedindo a senha.
-4. Abra `https://trade-ai-pro.<seu-subdominio>.workers.dev` e entre com a senha.
+4. Abra `https://trader-ia-pro.<seu-subdominio>.workers.dev` e entre com a senha.
 
 **Ou pelo computador:**
 
 ```bash
 npm run install:all
-cd cloudflare && npx wrangler login
+npx wrangler login
 npm run deploy
 npx wrangler secret put OFFICE_PASSWORD
 ```

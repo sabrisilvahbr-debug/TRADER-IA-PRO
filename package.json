@@ -6,11 +6,14 @@
     "start": "npm --prefix frontend run build:engine && npm --prefix engine start",
     "engine": "npm --prefix engine start",
     "dev": "npm --prefix frontend run dev",
-    "build": "npm --prefix frontend run build",
+    "build": "npm --prefix frontend ci --no-audit --no-fund && npm --prefix frontend run build:engine",
     "test": "npm --prefix frontend test && npm --prefix engine test && npm --prefix cloudflare test",
     "reset": "npm --prefix engine run reset",
     "mock": "npm --prefix mock-engine start",
-    "cf:dev": "npm --prefix cloudflare run build && npm --prefix cloudflare run dev",
-    "cf:deploy": "npm --prefix cloudflare run deploy"
+    "cf:dev": "npm run build && npm --prefix cloudflare run dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
   }
 }
