@@ -13,6 +13,7 @@ const FIVE = 300_000;
 class FakeMarket implements MarketData {
   now = T0;
   fail = false;
+  rulesCalls = 0;
   price(symbol: string, t: number): number {
     if (symbol === 'ETHUSDT') return 1500 * 0.97 ** Math.floor((t - T0) / FIVE);
     return { BTCUSDT: 50_000, SOLUSDT: 100, BNBUSDT: 600, XRPUSDT: 0.5 }[symbol] ?? 1;
@@ -33,6 +34,7 @@ class FakeMarket implements MarketData {
     return Object.fromEntries(symbols.map((s) => [s, { bid: this.price(s, this.now) * 0.9999, ask: this.price(s, this.now) * 1.0001, at: this.now }]));
   }
   async rules(symbols: string[]): Promise<Record<string, SymbolRules>> {
+    this.rulesCalls += 1;
     return Object.fromEntries(symbols.map((s) => [s, { stepSize: 0.0001, minQty: 0.0001, minNotional: 5 }]));
   }
 }
@@ -157,6 +159,19 @@ describe('TradingEngine', () => {
     const again = setup(env.store);
     expect(again.engine.broker.state.cash).toBeCloseTo(env.engine.broker.state.cash, 8);
     expect(again.engine.broker.state.closedCount).toBe(env.engine.broker.state.closedCount);
+  });
+
+  it('rebuilding from saved state (Cloudflare wake-up) keeps rules, prices and does not re-announce', async () => {
+    const env = setup();
+    await env.engine.init();
+    await env.engine.tick();
+    env.store.save(env.engine.saved());
+    const again = setup(env.store);
+    again.market.now = env.market.now;
+    await again.engine.init({ announce: false });
+    expect(again.market.rulesCalls).toBe(0);
+    expect(ofType(again.messages, 'agent.started_work')).toHaveLength(0);
+    expect(again.engine.finance().equity.value).toBeCloseTo(env.engine.finance().equity.value!, 2);
   });
 
   it('the lab evaluates a strategy on history and counts it', async () => {

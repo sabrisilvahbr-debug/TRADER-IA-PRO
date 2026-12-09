@@ -1,0 +1,20 @@
+{
+  "name": "trade-ai-pro-cloudflare",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "TRADE AI PRO na Cloudflare: Worker (escritório + login) e Durable Object (motor PAPER).",
+  "scripts": {
+    "build": "npm --prefix ../frontend ci --no-audit --no-fund && npm --prefix ../frontend run build:engine",
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
+  }
+}

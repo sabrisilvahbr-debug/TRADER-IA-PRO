@@ -38,6 +38,7 @@ export function backtest(strategy: Strategy, candles: Candle[], opts: { feeRate:
     maxDd = Math.max(maxDd, (peak - capital) / peak);
   };
 
+  const signalAt = strategy.prepare(candles);
   for (let i = strategy.minCandles - 1; i < candles.length - 1; i++) {
     const next = candles[i + 1]!;
     if (entry !== null) {
@@ -48,7 +49,7 @@ export function backtest(strategy: Strategy, candles: Candle[], opts: { feeRate:
         continue;
       }
     }
-    const signal = strategy.evaluate(candles.slice(0, i + 1), entry !== null);
+    const signal = signalAt(i, entry !== null);
     if (signal.action === 'BUY' && entry === null) entry = next.open;
     else if (signal.action === 'SELL' && entry !== null) close(next.open);
   }

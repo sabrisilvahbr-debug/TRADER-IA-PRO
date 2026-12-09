@@ -1,10 +1,13 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_ENGINE, DEFAULT_RISK, type EngineConfig } from './settings';
 
 /**
  * Configuração do motor. Este motor só opera em PAPER: não existe código que envie
  * ordem para corretora, e ele se recusa a iniciar se pedirem outro modo.
  */
+
+export * from './settings';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -15,43 +18,6 @@ function num(name: string, fallback: number): number {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} inválido: ${raw}`);
   return n;
-}
-
-export interface RiskConfig {
-  /** Fração do patrimônio por operação. */
-  positionFraction: number;
-  maxOpenPositions: number;
-  /** Stop por operação (fração abaixo do preço de entrada). */
-  stopLossPct: number;
-  /** Perda diária de um agente (fração do capital inicial) que suspende o agente. */
-  agentDailyLossPct: number;
-  /** Perda diária total (fração do patrimônio no início do dia) que pausa o sistema. */
-  globalDailyLossPct: number;
-  /** A partir de que parte do limite diário o nível vira CAUTELA. */
-  cautionAt: number;
-  /** Queda máxima a partir do pico do patrimônio que pausa o sistema. */
-  maxDrawdownPct: number;
-  agentSuspendMinutes: number;
-  /** Preço mais velho que isto não é usado para operar. */
-  maxQuoteAgeMs: number;
-}
-
-export interface EngineConfig {
-  host: string;
-  port: number;
-  /** Senha do escritório. Obrigatória quando o motor fica acessível fora deste computador. */
-  officePassword: string | null;
-  initialBalance: number;
-  currency: 'USDT';
-  feeRate: number;
-  tickMs: number;
-  labIntervalMs: number;
-  dataUrl: string;
-  dataDir: string;
-  staticDir: string;
-  /** Meta diária do agente, como fração do valor alocado por operação. */
-  goalPctOfAllocation: number;
-  risk: RiskConfig;
 }
 
 export function loadConfig(): EngineConfig {
@@ -73,26 +39,15 @@ export function loadConfig(): EngineConfig {
     port: num('PORT', 8787),
     officePassword,
     initialBalance: num('PAPER_INITIAL_BALANCE', 100),
-    currency: 'USDT',
-    feeRate: 0.001,
-    tickMs: num('ENGINE_TICK_MS', 15_000),
-    labIntervalMs: num('LAB_INTERVAL_MS', 60_000),
-    dataUrl: env.BINANCE_DATA_URL ?? 'https://data-api.binance.vision',
+    currency: DEFAULT_ENGINE.currency,
+    feeRate: DEFAULT_ENGINE.feeRate,
+    tickMs: num('ENGINE_TICK_MS', DEFAULT_ENGINE.tickMs),
+    labIntervalMs: num('LAB_INTERVAL_MS', DEFAULT_ENGINE.labIntervalMs),
+    dataUrl: env.BINANCE_DATA_URL ?? DEFAULT_ENGINE.dataUrl,
     dataDir: env.ENGINE_DATA_DIR ?? path.resolve(here, '../data'),
     staticDir: env.OFFICE_STATIC_DIR ?? path.resolve(here, '../../frontend/dist'),
-    goalPctOfAllocation: 0.03,
+    goalPctOfAllocation: DEFAULT_ENGINE.goalPctOfAllocation,
     risk: DEFAULT_RISK,
   };
 }
 
-export const DEFAULT_RISK: RiskConfig = {
-  positionFraction: 0.12,
-  maxOpenPositions: 5,
-  stopLossPct: 0.02,
-  agentDailyLossPct: 0.025,
-  globalDailyLossPct: 0.06,
-  cautionAt: 0.7,
-  maxDrawdownPct: 0.15,
-  agentSuspendMinutes: 120,
-  maxQuoteAgeMs: 60_000,
-};

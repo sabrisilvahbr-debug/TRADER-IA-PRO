@@ -11,11 +11,11 @@ import type {
   ServiceStatus,
   SystemStatus,
 } from '../../../frontend/src/office3d/realtime/contract';
-import type { EngineConfig } from '../config';
+import type { EngineConfig } from '../settings';
 import type { Candle, MarketData, Quote, SymbolRules } from '../market/types';
 import { PaperBroker, type ClosedTrade } from '../paper/broker';
 import { RiskEngine, type RiskEvent } from '../risk/riskEngine';
-import type { SavedState, Store } from '../store';
+import type { SavedState, Store } from '../storeTypes';
 import { backtest } from '../strategies/backtest';
 import { approve, labCandidates, LAB_AGENTS, RISK_AGENT, SYMBOLS, TRADERS, type TraderDef } from './roster';
 
@@ -63,6 +63,7 @@ export class TradingEngine {
   private readonly candidates = labCandidates();
   private quotes: Record<string, Quote> = {};
   private rules: Record<string, SymbolRules> = {};
+  private rulesAt = 0;
   private feed: ServiceStatus = 'UP';
   private feedFailures = 0;
   private system: SystemStatus = 'RUNNING';
@@ -82,6 +83,10 @@ export class TradingEngine {
     this.risk = new RiskEngine(cfg.risk, this.broker.state.initialBalance, goal, saved?.risk ?? RiskEngine.fresh(this.broker.state.cash, this.now()));
     if (saved) {
       this.lab = { running: 0, evaluatedTotal: saved.lab.evaluatedTotal, index: saved.lab.index };
+      for (const [id, t] of Object.entries(saved.lastEvaluated ?? {})) this.lastEvaluated.set(id, t);
+      this.rules = saved.rules ?? {};
+      this.rulesAt = saved.rulesAt ?? 0;
+      this.quotes = saved.quotes ?? {};
       if (saved.broker.initialBalance !== cfg.initialBalance) {
         this.log(`Carteira salva começou com ${saved.broker.initialBalance} USDT (config pede ${cfg.initialBalance}). Para recomeçar: npm run reset`);
       }
@@ -200,17 +205,30 @@ export class TradingEngine {
       risk: this.risk.state,
       agents,
       lab: { evaluatedTotal: this.lab.evaluatedTotal, index: this.lab.index },
+      lastEvaluated: Object.fromEntries(this.lastEvaluated),
+      rules: this.rules,
+      rulesAt: this.rulesAt,
+      quotes: this.quotes,
     };
   }
 
   // ------------------------------------------------------------------ ciclo
 
-  async init(): Promise<void> {
-    try {
-      this.rules = await this.deps.market.rules(SYMBOLS);
-    } catch (err) {
-      this.log(`Não consegui ler as regras de lote da Binance (${String(err)}). Usando mínimos conservadores.`);
+  /**
+   * Prepara o motor. `announce` avisa o escritório que os traders começaram
+   * (desligado quando o motor só está sendo reconstruído a partir do estado salvo).
+   */
+  async init(opts: { announce?: boolean } = {}): Promise<void> {
+    const fresh = Object.keys(this.rules).length >= SYMBOLS.length && this.now() - this.rulesAt < 24 * 3600_000;
+    if (!fresh) {
+      try {
+        this.rules = await this.deps.market.rules(SYMBOLS);
+        this.rulesAt = this.now();
+      } catch (err) {
+        this.log(`Não consegui ler as regras de lote da Binance (${String(err)}). Usando mínimos conservadores.`);
+      }
     }
+    if (opts.announce === false) return;
     for (const t of TRADERS) {
       this.send('agent.started_work', { agentId: t.id, task: `análise ${t.symbol} ${t.strategy.interval}`, strategy: `${t.strategy.label} · ${t.symbol}` });
     }
@@ -287,11 +305,13 @@ export class TradingEngine {
   private async refreshCandles(now: number) {
     const pairs = new Map<string, TraderDef>();
     for (const t of TRADERS) pairs.set(`${t.symbol}|${t.strategy.interval}`, t);
-    for (const [key, t] of pairs) {
+    const stale = [...pairs].filter(([key]) => {
       const cached = this.candles.get(key);
-      if (cached && cached.at(-1)!.closeTime >= now) continue;
-      this.candles.set(key, await this.deps.market.candles(t.symbol, t.strategy.interval, 150));
-    }
+      return !cached || cached.at(-1)!.closeTime < now;
+    });
+    // em paralelo: na Cloudflare o tempo de espera conta como duração
+    const fresh = await Promise.all(stale.map(([, t]) => this.deps.market.candles(t.symbol, t.strategy.interval, 150)));
+    stale.forEach(([key], i) => this.candles.set(key, fresh[i]!));
   }
 
   private runTrader(t: TraderDef, quote: Quote, now: number): { traded: boolean; reviewed: boolean; riskEvents: RiskEvent[] } {

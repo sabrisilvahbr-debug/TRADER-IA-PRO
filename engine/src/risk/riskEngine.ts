@@ -1,5 +1,5 @@
 import type { RiskInfo, RiskLevel } from '../../../frontend/src/office3d/realtime/contract';
-import type { RiskConfig } from '../config';
+import type { RiskConfig } from '../settings';
 
 /**
  * Motor de risco: a única parte que decide se uma operação pode acontecer.

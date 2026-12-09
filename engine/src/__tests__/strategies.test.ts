@@ -62,7 +62,33 @@ describe('strategies', () => {
   });
 });
 
+describe('prepare', () => {
+  it('gives exactly the same signals as evaluating each prefix of the series', () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+    const walk: number[] = [];
+    let p = 100;
+    for (let i = 0; i < 400; i++) walk.push((p += rnd() * 2));
+    const series = candles(walk, 0.4);
+    for (const s of [emaCross(9, 21, '5m'), rsiReversion(14, 30, 55, '5m'), breakout(20, 10, '5m'), rsiReversion(7, 20, 60, '15m')]) {
+      const at = s.prepare(series);
+      for (let n = 1; n < series.length; n++) {
+        for (const has of [false, true]) {
+          expect(at(n, has), `${s.id} @${n}`).toEqual(s.evaluate(series.slice(0, n + 1), has));
+        }
+      }
+    }
+  });
+});
+
 describe('backtest', () => {
+  it('runs 1000 candles fast enough for a Cloudflare request', () => {
+    const series = candles(Array.from({ length: 1000 }, (_, i) => 100 + Math.sin(i / 7) * 5 + i * 0.01), 0.3);
+    const t0 = performance.now();
+    for (const s of [emaCross(20, 50, '5m'), rsiReversion(14, 25, 60, '5m'), breakout(55, 20, '5m')]) backtest(s, series, { feeRate: 0.001, stopLossPct: 0.02 });
+    expect(performance.now() - t0).toBeLessThan(60);
+  });
+
   it('makes money riding a steady uptrend with breakout entries', () => {
     const up = Array.from({ length: 200 }, (_, i) => 100 + i * 0.5 + Math.sin(i) * 0.3);
     const r = backtest(breakout(10, 5, '5m'), candles(up, 0.1), { feeRate: 0.001, stopLossPct: 0.02 });

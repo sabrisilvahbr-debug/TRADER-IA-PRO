@@ -75,24 +75,44 @@ pesam bastante.
 
 A carteira fica em `engine/data/state.json`.
 
-## Na nuvem (Railway)
+## Na nuvem (Cloudflare, plano gratuito)
 
-O repositório tem `Dockerfile` e `railway.json`: um único serviço compila o escritório e roda o
-motor. Configure no serviço:
+A pasta `cloudflare/` publica tudo na Cloudflare: um **Worker** entrega o escritório e pede a senha,
+e um **Durable Object** roda o motor PAPER a cada 15 s, 24 h por dia, guardando a carteira. Um
+gatilho de 1 em 1 minuto garante que o motor nunca fica parado. O WebSocket usa hibernação, para
+caber nos limites gratuitos.
 
-| Variável | Valor |
-|---|---|
-| `OFFICE_PASSWORD` | senha de acesso (mínimo 10 caracteres) — obrigatória fora do seu computador |
-| `PAPER_INITIAL_BALANCE` | `100` |
+**Publicar pelo painel (atualiza sozinho a cada push no GitHub):**
 
-e um **volume montado em `/data`** para a carteira sobreviver a atualizações. A porta vem do
-Railway (`PORT`). Sem `OFFICE_PASSWORD` o motor se recusa a abrir em endereço público.
+1. Em [dash.cloudflare.com](https://dash.cloudflare.com): **Workers & Pages → Create → Import a repository**,
+   conecte o GitHub e escolha `TRADER-IA-PRO`.
+2. Nas configurações de build: **Root directory** `cloudflare`, **Build command** `npm run build`,
+   **Deploy command** `npx wrangler deploy`. Publique.
+3. No Worker `trade-ai-pro`: **Settings → Variables and Secrets → Add**, tipo **Secret**, nome
+   `OFFICE_PASSWORD` (mínimo 10 caracteres). Sem ela, o site mostra só uma página pedindo a senha.
+4. Abra `https://trade-ai-pro.<seu-subdominio>.workers.dev` e entre com a senha.
+
+**Ou pelo computador:**
+
+```bash
+npm run install:all
+cd cloudflare && npx wrangler login
+npm run deploy
+npx wrangler secret put OFFICE_PASSWORD
+```
+
+Testar localmente no runtime da Cloudflare: crie `cloudflare/.dev.vars` (veja `.dev.vars.example`)
+e rode `npm run cf:dev`.
+
+O `Dockerfile` e o `railway.json` continuam no repositório para quem preferir um servidor comum
+(Railway, Render etc.): lá o motor exige `OFFICE_PASSWORD` e um volume em `/data`.
 
 ## Estrutura
 
 ```
 frontend/        escritório 3D (React, Three.js, React Three Fiber, Zustand, Tailwind)
 engine/          motor PAPER: dados Binance, estratégias, risco, corretora de papel, servidor
+cloudflare/      Worker + Durable Object para rodar o motor e o escritório na Cloudflare
 mock-engine/     servidor de teste com valores SIMULATED
 docs/            contrato de eventos, design e plano
 ```

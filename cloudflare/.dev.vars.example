@@ -1,0 +1,2 @@
+# Copie para .dev.vars para testar localmente com "npm run dev"
+OFFICE_PASSWORD=troque-esta-senha-local

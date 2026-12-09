@@ -1,22 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { BrokerState } from './paper/broker';
-import type { RiskState } from './risk/riskEngine';
+import type { SavedState, Store } from './storeTypes';
 
-/** Estado salvo em disco para a carteira PAPER continuar depois de reiniciar. */
-export interface SavedState {
-  version: 1;
-  createdAt: string;
-  broker: BrokerState;
-  risk: RiskState;
-  agents: Record<string, { tradesAnalyzed: number; pnl: number; lastEvent: string | null }>;
-  lab: { evaluatedTotal: number; index: number };
-}
-
-export interface Store {
-  load(): SavedState | null;
-  save(state: SavedState): void;
-}
+export type { SavedState, Store } from './storeTypes';
 
 export class FileStore implements Store {
   private readonly file: string;
