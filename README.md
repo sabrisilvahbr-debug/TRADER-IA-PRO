@@ -75,6 +75,19 @@ pesam bastante.
 
 A carteira fica em `engine/data/state.json`.
 
+## Na nuvem (Railway)
+
+O repositório tem `Dockerfile` e `railway.json`: um único serviço compila o escritório e roda o
+motor. Configure no serviço:
+
+| Variável | Valor |
+|---|---|
+| `OFFICE_PASSWORD` | senha de acesso (mínimo 10 caracteres) — obrigatória fora do seu computador |
+| `PAPER_INITIAL_BALANCE` | `100` |
+
+e um **volume montado em `/data`** para a carteira sobreviver a atualizações. A porta vem do
+Railway (`PORT`). Sem `OFFICE_PASSWORD` o motor se recusa a abrir em endereço público.
+
 ## Estrutura
 
 ```

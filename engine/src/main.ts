@@ -26,13 +26,19 @@ async function main() {
     log,
   });
 
-  const server = await startOfficeServer({ host: cfg.host, port: cfg.port, staticDir: cfg.staticDir, snapshot: () => engine.snapshot() });
+  const server = await startOfficeServer({
+    host: cfg.host,
+    port: cfg.port,
+    staticDir: cfg.staticDir,
+    password: cfg.officePassword,
+    snapshot: () => engine.snapshot(),
+  });
   broadcast = (m) => server.broadcast(m);
 
   const f = engine.finance();
   console.log('');
   console.log('  TRADE AI PRO — motor em modo PAPER (dinheiro simulado)');
-  console.log(`  Escritório: ${server.url}`);
+  console.log(`  Escritório: ${server.url}${cfg.officePassword ? '  (protegido por senha)' : ''}`);
   console.log(`  Carteira:   ${f.equity.value} USDT (início ${f.initialBalance.value} USDT)`);
   console.log('  Preços reais da Binance. Nenhuma ordem real é enviada.');
   console.log('');

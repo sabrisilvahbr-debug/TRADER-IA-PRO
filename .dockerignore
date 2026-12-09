@@ -1,0 +1,7 @@
+**/node_modules
+**/dist
+engine/data
+.git
+docs
+mock-engine
+*.md

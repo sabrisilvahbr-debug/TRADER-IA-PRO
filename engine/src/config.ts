@@ -39,6 +39,8 @@ export interface RiskConfig {
 export interface EngineConfig {
   host: string;
   port: number;
+  /** Senha do escritório. Obrigatória quando o motor fica acessível fora deste computador. */
+  officePassword: string | null;
   initialBalance: number;
   currency: 'USDT';
   feeRate: number;
@@ -57,9 +59,19 @@ export function loadConfig(): EngineConfig {
   if (mode !== 'PAPER') {
     throw new Error(`TRADING_MODE=${mode} não é suportado. Este motor só opera em PAPER (dinheiro simulado).`);
   }
+  const host = env.HOST ?? '127.0.0.1';
+  const officePassword = env.OFFICE_PASSWORD?.trim() || null;
+  const local = host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  if (!local && !officePassword && env.OFFICE_PUBLIC !== '1') {
+    throw new Error(
+      `HOST=${host} deixa o escritório acessível pela rede. Defina OFFICE_PASSWORD (recomendado) ou OFFICE_PUBLIC=1 para abrir sem senha.`,
+    );
+  }
+  if (officePassword && officePassword.length < 10) throw new Error('OFFICE_PASSWORD precisa ter pelo menos 10 caracteres.');
   return {
-    host: env.HOST ?? '127.0.0.1',
+    host,
     port: num('PORT', 8787),
+    officePassword,
     initialBalance: num('PAPER_INITIAL_BALANCE', 100),
     currency: 'USDT',
     feeRate: 0.001,

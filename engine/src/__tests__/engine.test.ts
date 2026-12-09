@@ -40,6 +40,7 @@ class FakeMarket implements MarketData {
 const cfg: EngineConfig = {
   host: '127.0.0.1',
   port: 0,
+  officePassword: null,
   initialBalance: 100,
   currency: 'USDT',
   feeRate: 0.001,
