@@ -62,6 +62,7 @@ pesam bastante.
 | `npm start` | compila o escritório e liga o motor em http://localhost:8787 |
 | `npm run engine` | liga só o motor (usa o escritório já compilado) |
 | `npm run reset` | zera a carteira do modo atual (guarda uma cópia da anterior) |
+| `npm run configurar` | assistente: escolhe PAPER, TESTNET ou LIVE e grava a chave da Binance no `engine/.env` |
 | `npm run panic` | modo TESTNET/LIVE: vende tudo que o robô comprou na Binance e desliga |
 | `npm test` | testes do escritório e do motor |
 | `npm run dev` | escritório em modo desenvolvimento (http://localhost:5173), conecta em `ws://localhost:8787/office` |
@@ -82,7 +83,9 @@ A carteira fica em `engine/data/state.json`. As variáveis também podem ficar n
 
 `TRADING_MODE=TESTNET` testa as ordens na rede de teste da Binance; `TRADING_MODE=LIVE` opera na sua
 conta. Chave sem saque e presa ao seu IP, teto de capital, stop registrado na própria Binance, frase
-de confirmação e `npm run panic` para vender tudo. Passo a passo: **[docs/MODO-REAL.md](docs/MODO-REAL.md)**.
+de confirmação e `npm run panic` para vender tudo. Para configurar, rode `npm run configurar` (no
+Windows, dois cliques em `CONFIGURAR.bat`; depois `INICIAR.bat` liga e `PARAR-TUDO.bat` vende tudo).
+Passo a passo: **[docs/MODO-REAL.md](docs/MODO-REAL.md)**.
 
 ## Na nuvem (Cloudflare, plano gratuito)
 

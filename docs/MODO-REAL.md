@@ -24,14 +24,28 @@ O caminho é sempre o mesmo: **PAPER → TESTNET (dinheiro de mentira) → LIVE 
 | Botão de pânico | `npm run panic` vende tudo que o robô comprou e desliga. |
 | Regras de risco | As mesmas do PAPER: 12% do capital por operação, até 5 posições, agente suspenso ao perder 2,5% no dia, pausa geral com 6% de perda no dia ou 15% de queda desde o pico. |
 
-## Passo 1: atualize o projeto
+## Passo 1: deixe o projeto no seu computador
 
-No terminal, dentro da pasta do projeto:
+**Primeira vez:** instale o [Node.js 22 LTS](https://nodejs.org) e o [Git](https://git-scm.com).
+Depois, num terminal:
 
 ```bash
-git pull
+git clone https://github.com/sabrisilvahbr-debug/TRADER-IA-PRO.git
+cd TRADER-IA-PRO
 npm run install:all
 ```
+
+**Já tem o projeto:** dê dois cliques em `ATUALIZAR.bat` (Windows) ou rode `git pull` e
+`npm run install:all`.
+
+No Windows, a pasta do projeto tem atalhos de dois cliques:
+
+| Atalho | O que faz | Comando equivalente |
+|---|---|---|
+| `CONFIGURAR.bat` | assistente que prepara a chave e o modo | `npm run configurar` |
+| `INICIAR.bat` | liga o robô e o escritório (http://localhost:8787) | `npm start` |
+| `PARAR-TUDO.bat` | vende tudo que o robô comprou e desliga | `npm run panic` |
+| `ATUALIZAR.bat` | baixa a versão mais nova e instala | `git pull` + `npm run install:all` |
 
 ## Passo 2: teste na Testnet (dinheiro de mentira)
 
@@ -39,33 +53,28 @@ A Testnet é uma Binance de teste: as ordens são de verdade, o dinheiro não. O
 diferentes dos reais, então os resultados não importam. O objetivo é ver o caminho todo funcionando
 no seu computador: compra, stop registrado, venda e botão de pânico.
 
-1. Abra **https://testnet.binance.vision** e clique em **Log In with GitHub** (crie uma conta no
-   GitHub se não tiver).
-2. Clique em **Generate HMAC_SHA256 Key**, dê um nome e copie a **API Key** e a **Secret Key**.
-   A Secret aparece uma vez só.
-3. Crie o seu arquivo de configuração copiando o exemplo:
-   - Windows: `copy engine\.env.example engine\.env`
-   - Mac/Linux: `cp engine/.env.example engine/.env`
-4. Abra `engine/.env` num editor de texto (Bloco de Notas serve) e preencha:
-   ```
-   TRADING_MODE=TESTNET
-   BINANCE_TESTNET_API_KEY=cole-a-api-key-aqui
-   BINANCE_TESTNET_API_SECRET=cole-a-secret-aqui
-   ```
-5. Ligue: `npm start`. O terminal mostra **Binance TESTNET** e o escritório (http://localhost:8787)
-   mostra o modo **SIMULATION** com valores **SIMULATED**.
-6. Deixe rodando até aparecer no terminal uma linha `[TESTNET] COMPRA ... stop ...`. Pode demorar
+1. Abra o assistente: dois cliques em `CONFIGURAR.bat` (ou `npm run configurar`) e escolha **1**.
+2. Ele abre **https://testnet.binance.vision**: clique em **Log In with GitHub** (crie uma conta no
+   GitHub se não tiver), depois em **Generate HMAC_SHA256 Key**, e copie a **API Key** e a
+   **Secret Key** (a Secret aparece uma vez só).
+3. Cole as duas no assistente. O que você cola aparece como `****`. Ele testa a chave na Binance
+   e grava tudo no `engine/.env`.
+4. Ligue: `INICIAR.bat` (ou `npm start`). O terminal mostra **Binance TESTNET** e o escritório
+   (http://localhost:8787) mostra o modo **SIMULATION** com valores **SIMULATED**.
+5. Deixe rodando até aparecer no terminal uma linha `[TESTNET] COMPRA ... stop ...`. Pode demorar
    (depende do sinal das estratégias).
-7. Teste o pânico: abra **outro** terminal na pasta do projeto e rode `npm run panic`. O robô vende
-   tudo e desliga. Depois apague o arquivo `engine/data/PARAR` para poder ligar de novo:
+6. Teste o pânico: `PARAR-TUDO.bat` (ou `npm run panic` em outro terminal). O robô vende tudo e
+   desliga. Depois apague o arquivo `engine/data/PARAR` para poder ligar de novo:
    - Windows: `del engine\data\PARAR`
    - Mac/Linux: `rm engine/data/PARAR`
 
 Se aparecer qualquer erro, copie o que o terminal mostrou e mande para análise antes de seguir.
 
-## Passo 3: crie a chave da sua conta real
+## Passo 3: modo real
 
-No site da Binance (ou no app): **Perfil → Gerenciamento de API (API Management) → Criar API**.
+Abra o assistente de novo (`CONFIGURAR.bat` ou `npm run configurar`) e escolha **2**. Ele mostra
+o IP do seu computador e abre a página de chaves da Binance. Lá: **Perfil → Gerenciamento de API
+(API Management) → Criar API**:
 
 1. Escolha **Gerada pelo sistema (System generated)**, dê um nome (por exemplo `trade-ai-pro`) e
    confirme com a verificação em duas etapas.
@@ -75,42 +84,36 @@ No site da Binance (ou no app): **Perfil → Gerenciamento de API (API Managemen
 
    **Não marque** saques (Withdrawals), transferência interna, futuros, margem ou opções.
 3. Marque **Restringir acesso somente a IPs confiáveis** (Restrict access to trusted IPs only) e
-   coloque o IP do seu computador. Para descobrir o IP, abra https://api.ipify.org no navegador
-   do computador onde o robô vai rodar.
-4. Copie a **API Key** e a **Secret Key**.
-5. Deixe na **carteira Spot** pelo menos o valor do teto em **USDT livre** (por exemplo, 50 USDT).
+   coloque o IP que o assistente mostrou.
+4. Deixe na **carteira Spot** pelo menos o valor do teto em **USDT livre** (por exemplo, 50 USDT).
 
-> Se a sua internet trocar de IP (comum em internet residencial), a Binance passa a recusar a chave
-> e o robô mostra "chave recusada". As posições abertas continuam protegidas pelo stop. Basta
-> atualizar o IP na chave, na Binance.
+De volta ao assistente: cole a API Key e a Secret Key, escolha o teto (de 50 a 1000 USDT; o padrão é
+50) e digite a frase `EU ENTENDO QUE POSSO PERDER DINHEIRO`. Ele confere a chave com as mesmas travas
+do robô e **não grava nada** se a chave permitir saque ou não estiver presa ao seu IP.
 
-## Passo 4: ligue o modo real
-
-Edite `engine/.env`:
-
-```
-TRADING_MODE=LIVE
-BINANCE_API_KEY=cole-a-api-key-real
-BINANCE_API_SECRET=cole-a-secret-real
-MAX_CAPITAL_USDT=50
-LIVE_CONFIRMATION=EU ENTENDO QUE POSSO PERDER DINHEIRO
-```
-
-Rode `npm start`. Aparece um aviso em vermelho e o robô espera 10 segundos (Ctrl+C para desistir).
-Depois ele confere a chave, o saldo e as regras da Binance, e só então começa. No escritório, o modo
-fica **LIVE** e os valores ficam marcados **REAL**.
+Depois, ligue com `INICIAR.bat` (ou `npm start`). Aparece um aviso em vermelho e o robô espera 10
+segundos (Ctrl+C para desistir). Ele confere a chave, o saldo e as regras da Binance, e só então
+começa. No escritório, o modo fica **LIVE** e os valores ficam marcados **REAL**.
 
 O computador precisa ficar ligado e conectado para o robô abrir e fechar operações. Se ele desligar,
 nada novo acontece, e as posições abertas continuam com o stop na Binance.
+
+> Se a sua internet trocar de IP (comum em internet residencial), a Binance passa a recusar a chave
+> e o robô mostra "chave recusada". As posições abertas continuam protegidas pelo stop. Atualize o
+> IP na chave, na Binance (o assistente mostra o IP atual).
+
+Prefere editar à mão? O `engine/.env` (copiado de `engine/.env.example`) aceita as mesmas linhas:
+`TRADING_MODE`, `BINANCE_TESTNET_API_KEY`, `BINANCE_TESTNET_API_SECRET`, `BINANCE_API_KEY`,
+`BINANCE_API_SECRET`, `MAX_CAPITAL_USDT` e `LIVE_CONFIRMATION`.
 
 ## Como parar
 
 | Quero... | Faça |
 |---|---|
 | Desligar o robô e manter as posições (protegidas pelo stop na Binance) | `Ctrl+C` no terminal do robô |
-| Vender tudo que o robô comprou e desligar | `npm run panic` em outro terminal |
+| Vender tudo que o robô comprou e desligar | `PARAR-TUDO.bat` ou `npm run panic` em outro terminal |
 | Parar sem o computador (pelo celular) | Primeiro **apague a chave de API** na Binance (o robô perde o acesso na hora). Depois, em Ordens → Ordens abertas, cancele as ordens de stop de BTC, ETH, SOL, BNB e XRP contra USDT e venda essas moedas |
-| Voltar ao dinheiro simulado | `TRADING_MODE=PAPER` no `engine/.env` |
+| Voltar ao dinheiro simulado | assistente, opção **3** (ou `TRADING_MODE=PAPER` no `engine/.env`) |
 
 Depois do `npm run panic`, o robô não liga enquanto existir `engine/data/PARAR`. Confira a sua conta
 na Binance e apague esse arquivo quando quiser ligar de novo.

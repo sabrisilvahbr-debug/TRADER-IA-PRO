@@ -12,7 +12,8 @@
     "mock": "npm --prefix mock-engine start",
     "cf:dev": "npm run build && npm --prefix cloudflare run dev",
     "deploy": "npm run build && wrangler deploy",
-    "panic": "npm --prefix engine run panic"
+    "panic": "npm --prefix engine run panic",
+    "configurar": "npm --prefix engine run configurar"
   },
   "devDependencies": {
     "wrangler": "^4.172.1"
