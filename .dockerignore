@@ -5,3 +5,4 @@ engine/data
 docs
 mock-engine
 *.md
+**/.env

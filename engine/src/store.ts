@@ -7,9 +7,13 @@ export type { SavedState, Store } from './storeTypes';
 export class FileStore implements Store {
   private readonly file: string;
 
-  constructor(dir: string) {
+  constructor(dir: string, fileName = 'state.json') {
     fs.mkdirSync(dir, { recursive: true });
-    this.file = path.join(dir, 'state.json');
+    this.file = path.join(dir, fileName);
+  }
+
+  get path(): string {
+    return this.file;
   }
 
   load(): SavedState | null {

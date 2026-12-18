@@ -1,4 +1,17 @@
 import type { Quote, SymbolRules } from '../market/types';
+import {
+  equityOf,
+  freshBrokerState,
+  recordClose,
+  unrealizedOf,
+  type BrokerState,
+  type BuyRequest,
+  type BuyResult,
+  type ClosedTrade,
+  type CloseReason,
+  type Position,
+  type Venue,
+} from '../venue/types';
 
 /**
  * Corretora de papel: simula ordens a mercado com o preço real do livro
@@ -6,44 +19,7 @@ import type { Quote, SymbolRules } from '../market/types';
  * Nenhuma ordem sai daqui para lugar nenhum.
  */
 
-export interface Position {
-  agentId: string;
-  symbol: string;
-  qty: number;
-  entryPrice: number;
-  entryFee: number;
-  stopPrice: number;
-  openedAt: number;
-}
-
-export interface ClosedTrade {
-  id: string;
-  agentId: string;
-  symbol: string;
-  qty: number;
-  entryPrice: number;
-  exitPrice: number;
-  fees: number;
-  pnl: number;
-  openedAt: number;
-  closedAt: number;
-  reason: 'signal' | 'stop';
-}
-
-export interface BrokerState {
-  initialBalance: number;
-  cash: number;
-  positions: Record<string, Position>;
-  closed: ClosedTrade[];
-  closedCount: number;
-  wins: number;
-  realizedPnl: number;
-  seq: number;
-}
-
-export type BuyResult = { ok: true; position: Position; cost: number; fee: number; tradeId: string } | { ok: false; reason: string };
-
-const MAX_HISTORY = 200;
+export type { BrokerState, BuyResult, ClosedTrade, Position } from '../venue/types';
 
 export function floorToStep(qty: number, step: number): number {
   if (step <= 0) return qty;
@@ -59,7 +35,7 @@ export class PaperBroker {
   ) {}
 
   static fresh(initialBalance: number): BrokerState {
-    return { initialBalance, cash: initialBalance, positions: {}, closed: [], closedCount: 0, wins: 0, realizedPnl: 0, seq: 1 };
+    return freshBrokerState(initialBalance);
   }
 
   openCount(): number {
@@ -83,7 +59,7 @@ export class PaperBroker {
     return { ok: true, position, cost, fee, tradeId: `p-${this.state.seq++}` };
   }
 
-  sell(agentId: string, quote: Quote, reason: ClosedTrade['reason'], now: number): ClosedTrade | null {
+  sell(agentId: string, quote: Quote, reason: CloseReason, now: number): ClosedTrade | null {
     const p = this.state.positions[agentId];
     if (!p) return null;
     const proceeds = p.qty * quote.bid;
@@ -104,27 +80,77 @@ export class PaperBroker {
       closedAt: now,
       reason,
     };
-    this.state.closed = [trade, ...this.state.closed].slice(0, MAX_HISTORY);
-    this.state.closedCount += 1;
-    if (pnl > 0) this.state.wins += 1;
-    this.state.realizedPnl += pnl;
+    recordClose(this.state, trade);
     return trade;
   }
 
-  /** Valor de mercado das posições, pelo bid (o que se receberia vendendo agora, antes da taxa). */
-  private marketValue(p: Position, quotes: Record<string, Quote>): number {
-    return p.qty * (quotes[p.symbol]?.bid ?? p.entryPrice);
-  }
-
   equity(quotes: Record<string, Quote>): number {
-    let total = this.state.cash;
-    for (const p of Object.values(this.state.positions)) total += this.marketValue(p, quotes);
-    return total;
+    return equityOf(this.state, quotes);
   }
 
   unrealized(quotes: Record<string, Quote>): number {
-    let total = 0;
-    for (const p of Object.values(this.state.positions)) total += this.marketValue(p, quotes) - (p.qty * p.entryPrice + p.entryFee);
-    return total;
+    return unrealizedOf(this.state, quotes);
+  }
+}
+
+/** A corretora de papel vista pelo motor (mesma interface da Binance). */
+export class PaperVenue implements Venue {
+  readonly mode = 'PAPER' as const;
+  readonly label = 'Corretora PAPER';
+  private readonly broker: PaperBroker;
+  persist?: () => void;
+
+  constructor(state: BrokerState, feeRate: number) {
+    this.broker = new PaperBroker(state, feeRate);
+  }
+
+  get state(): BrokerState {
+    return this.broker.state;
+  }
+
+  async init(): Promise<void> {}
+
+  position(agentId: string) {
+    return this.broker.position(agentId);
+  }
+
+  openCount() {
+    return this.broker.openCount();
+  }
+
+  equity(quotes: Record<string, Quote>) {
+    return this.broker.equity(quotes);
+  }
+
+  unrealized(quotes: Record<string, Quote>) {
+    return this.broker.unrealized(quotes);
+  }
+
+  async buy(r: BuyRequest): Promise<BuyResult> {
+    return this.broker.buy(r.agentId, r.symbol, r.quote, r.notional, r.rules, r.stopPrice, r.now);
+  }
+
+  async sell(agentId: string, quote: Quote | undefined, reason: CloseReason, now: number): Promise<ClosedTrade | null> {
+    const p = this.broker.position(agentId);
+    if (!p) return null;
+    // sem preço recente, vende no último preço conhecido (só no papel)
+    return this.broker.sell(agentId, quote ?? { bid: p.entryPrice, ask: p.entryPrice, at: now }, reason, now);
+  }
+
+  /** No papel, o stop é conferido aqui com o preço de compra do livro (bid). */
+  async sync(quotes: Record<string, Quote>, now: number): Promise<ClosedTrade[]> {
+    const out: ClosedTrade[] = [];
+    for (const p of Object.values(this.state.positions)) {
+      const q = quotes[p.symbol];
+      if (q && q.bid <= p.stopPrice) {
+        const t = this.broker.sell(p.agentId, q, 'stop', now);
+        if (t) out.push(t);
+      }
+    }
+    return out;
+  }
+
+  health() {
+    return 'UP' as const;
   }
 }

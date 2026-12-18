@@ -1,4 +1,4 @@
-import type { RiskInfo, RiskLevel } from '../../../frontend/src/office3d/realtime/contract';
+import type { DataSource, RiskInfo, RiskLevel } from '../../../frontend/src/office3d/realtime/contract';
 import type { RiskConfig } from '../settings';
 
 /**
@@ -43,6 +43,8 @@ export class RiskEngine {
     /** Meta diária de cada agente, em USDT. */
     readonly goalAmount: number,
     public state: RiskState,
+    /** Origem dos valores mostrados no painel de risco (PAPER, SIMULATED na Testnet, REAL na conta de verdade). */
+    private readonly source: DataSource = 'PAPER',
   ) {}
 
   static fresh(equity: number, now: number): RiskState {
@@ -162,10 +164,10 @@ export class RiskEngine {
     const dayLoss = Math.max(0, this.state.dayStartEquity - equity);
     return {
       level: this.state.level,
-      dailyLoss: { value: round(dayLoss), source: 'PAPER' },
-      dailyLossLimit: { value: round(this.dailyLossLimit), source: 'PAPER' },
-      drawdown: { value: round(Math.max(0, this.state.peakEquity - equity)), source: 'PAPER' },
-      drawdownLimit: { value: round(this.state.peakEquity * this.cfg.maxDrawdownPct), source: 'PAPER' },
+      dailyLoss: { value: round(dayLoss), source: this.source },
+      dailyLossLimit: { value: round(this.dailyLossLimit), source: this.source },
+      drawdown: { value: round(Math.max(0, this.state.peakEquity - equity)), source: this.source },
+      drawdownLimit: { value: round(this.state.peakEquity * this.cfg.maxDrawdownPct), source: this.source },
       message: this.state.paused
         ? `Novas entradas bloqueadas: ${this.state.pauseReason}. Libera na virada do dia (UTC).`
         : `Stop ${(this.cfg.stopLossPct * 100).toFixed(0)}% por operação · até ${this.cfg.maxOpenPositions} posições`,

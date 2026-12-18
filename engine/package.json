@@ -3,12 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Motor de trading em modo PAPER: pre\u00e7os reais da Binance, ordens apenas simuladas.",
+  "description": "Motor de trading: PAPER por padrão; Binance Testnet ou conta real só com as travas do engine/.env.",
   "scripts": {
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "reset": "tsx src/reset.ts"
+    "reset": "tsx src/reset.ts",
+    "panic": "tsx src/panic.ts"
   },
   "engines": {
     "node": ">=20.19"

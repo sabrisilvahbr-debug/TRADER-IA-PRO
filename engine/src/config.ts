@@ -1,15 +1,26 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 import { DEFAULT_ENGINE, DEFAULT_RISK, type EngineConfig } from './settings';
 
 /**
- * Configuração do motor. Este motor só opera em PAPER: não existe código que envie
- * ordem para corretora, e ele se recusa a iniciar se pedirem outro modo.
+ * Configuração do motor no computador. Lê também o arquivo engine/.env (que fica só no
+ * seu computador e nunca vai para o GitHub). O modo de operação e as chaves da Binance
+ * são validados à parte, em live/tradingSettings.ts.
  */
 
 export * from './settings';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+export const ENV_FILE = path.resolve(here, '../.env');
+try {
+  // tira o BOM que alguns editores do Windows colocam no começo do arquivo
+  const text = fs.readFileSync(ENV_FILE, 'utf8').replace(/^\uFEFF/, '');
+  for (const [k, v] of Object.entries(parseEnv(text))) if (process.env[k] === undefined) process.env[k] = v;
+} catch {
+  /* sem engine/.env: tudo no padrão (PAPER) */
+}
 const env = process.env;
 
 function num(name: string, fallback: number): number {
@@ -21,10 +32,6 @@ function num(name: string, fallback: number): number {
 }
 
 export function loadConfig(): EngineConfig {
-  const mode = (env.TRADING_MODE ?? 'PAPER').toUpperCase();
-  if (mode !== 'PAPER') {
-    throw new Error(`TRADING_MODE=${mode} não é suportado. Este motor só opera em PAPER (dinheiro simulado).`);
-  }
   const host = env.HOST ?? '127.0.0.1';
   const officePassword = env.OFFICE_PASSWORD?.trim() || null;
   const local = host === '127.0.0.1' || host === 'localhost' || host === '::1';

@@ -1,12 +1,13 @@
 # TRADE AI PRO
 
-Escritório 3D minimalista ligado a um **motor de trading em modo PAPER**: agentes em bonecos
-quadrados operam cripto com **preços reais da Binance** e **dinheiro simulado**. O mascote BIDU
-reage aos alertas de risco e um painel central mostra o financeiro.
+Escritório 3D minimalista ligado a um **motor de trading**: agentes em bonecos quadrados operam
+cripto com **preços reais da Binance**. O mascote BIDU reage aos alertas de risco e um painel
+central mostra o financeiro, sempre com a origem de cada número (PAPER, SIMULATED ou REAL).
 
-> **Nenhuma ordem real é enviada.** O motor não usa chave de API, não acessa conta de corretora e
-> se recusa a iniciar em outro modo que não PAPER. Resultados passados, mesmo em papel, não
-> garantem resultados futuros.
+> **Por padrão, nenhuma ordem real é enviada** (modo PAPER, sem chave de API). Operar com dinheiro
+> real é opcional, roda só no seu computador e só liga com as travas descritas em
+> [docs/MODO-REAL.md](docs/MODO-REAL.md). Resultados passados, mesmo em papel, não garantem
+> resultados futuros.
 
 ## Começar
 
@@ -60,7 +61,8 @@ pesam bastante.
 |---|---|
 | `npm start` | compila o escritório e liga o motor em http://localhost:8787 |
 | `npm run engine` | liga só o motor (usa o escritório já compilado) |
-| `npm run reset` | zera a carteira PAPER (guarda uma cópia da anterior) |
+| `npm run reset` | zera a carteira do modo atual (guarda uma cópia da anterior) |
+| `npm run panic` | modo TESTNET/LIVE: vende tudo que o robô comprou na Binance e desliga |
 | `npm test` | testes do escritório e do motor |
 | `npm run dev` | escritório em modo desenvolvimento (http://localhost:5173), conecta em `ws://localhost:8787/office` |
 | `npm run mock` | servidor de teste com eventos aleatórios SIMULATED, no lugar do motor |
@@ -73,12 +75,20 @@ pesam bastante.
 | `PORT` / `HOST` | `8787` / `127.0.0.1` | onde o escritório abre (só no seu computador) |
 | `ENGINE_TICK_MS` | `15000` | intervalo entre verificações de preço |
 
-A carteira fica em `engine/data/state.json`.
+A carteira fica em `engine/data/state.json`. As variáveis também podem ficar no arquivo
+`engine/.env` (veja `engine/.env.example`).
+
+## Com dinheiro real (opcional, só no seu computador)
+
+`TRADING_MODE=TESTNET` testa as ordens na rede de teste da Binance; `TRADING_MODE=LIVE` opera na sua
+conta. Chave sem saque e presa ao seu IP, teto de capital, stop registrado na própria Binance, frase
+de confirmação e `npm run panic` para vender tudo. Passo a passo: **[docs/MODO-REAL.md](docs/MODO-REAL.md)**.
 
 ## Na nuvem (Cloudflare, plano gratuito)
 
 A pasta `cloudflare/` publica tudo na Cloudflare: um **Worker** entrega o escritório e pede a senha,
-e um **Durable Object** roda o motor PAPER a cada 15 s, 24 h por dia, guardando a carteira. Um
+e um **Durable Object** roda o motor PAPER a cada 15 s, 24 h por dia, guardando a carteira. Na
+nuvem o motor é sempre PAPER: dinheiro real só no seu computador. Um
 gatilho de 1 em 1 minuto garante que o motor nunca fica parado. O WebSocket usa hibernação, para
 caber nos limites gratuitos.
 
@@ -112,7 +122,8 @@ O `Dockerfile` e o `railway.json` continuam no repositório para quem preferir u
 
 ```
 frontend/        escritório 3D (React, Three.js, React Three Fiber, Zustand, Tailwind)
-engine/          motor PAPER: dados Binance, estratégias, risco, corretora de papel, servidor
+engine/          motor: dados Binance, estratégias, risco, corretora de papel, servidor
+  src/live/      execução na Binance (Testnet/real), travas de segurança, botão de pânico
 cloudflare/      Worker + Durable Object para rodar o motor e o escritório na Cloudflare
 mock-engine/     servidor de teste com valores SIMULATED
 docs/            contrato de eventos, design e plano

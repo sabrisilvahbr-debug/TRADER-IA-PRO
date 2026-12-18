@@ -11,7 +11,8 @@
     "reset": "npm --prefix engine run reset",
     "mock": "npm --prefix mock-engine start",
     "cf:dev": "npm run build && npm --prefix cloudflare run dev",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "panic": "npm --prefix engine run panic"
   },
   "devDependencies": {
     "wrangler": "^4.172.1"

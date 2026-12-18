@@ -1,6 +1,7 @@
 import type {
   AgentInfo,
   AgentState,
+  DataSource,
   Department,
   FinanceInfo,
   Metric,
@@ -13,21 +14,25 @@ import type {
 } from '../../../frontend/src/office3d/realtime/contract';
 import type { EngineConfig } from '../settings';
 import type { Candle, MarketData, Quote, SymbolRules } from '../market/types';
-import { PaperBroker, type ClosedTrade } from '../paper/broker';
+import { PaperBroker, PaperVenue } from '../paper/broker';
 import { RiskEngine, type RiskEvent } from '../risk/riskEngine';
 import type { SavedState, Store } from '../storeTypes';
 import { backtest } from '../strategies/backtest';
+import { MODE_OF, SOURCE_OF, type ClosedTrade, type Venue } from '../venue/types';
 import { approve, labCandidates, LAB_AGENTS, RISK_AGENT, SYMBOLS, TRADERS, type TraderDef } from './roster';
 
 /**
  * Orquestra o escritório de verdade: preços reais → estratégias → motor de risco →
- * corretora PAPER → eventos para o escritório 3D. Nada aqui envia ordem real.
+ * corretora (PAPER por padrão; Binance só quando o computador do usuário liga esse modo)
+ * → eventos para o escritório 3D. O escritório só recebe; nunca manda ordem.
  */
 
 export interface EngineDeps {
   market: MarketData;
   cfg: EngineConfig;
   store: Store;
+  /** Onde as ordens são executadas. Sem isto, é a corretora PAPER. */
+  venue?: Venue;
   emit: (m: OfficeMessage) => void;
   now?: () => number;
   log?: (line: string) => void;
@@ -50,12 +55,20 @@ interface Runtime {
 
 const FALLBACK_RULES: SymbolRules = { stepSize: 0.00001, minQty: 0.00001, minNotional: 5 };
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const paper = (v: number | null): Metric => (v === null ? { value: null, source: 'UNAVAILABLE' } : { value: round2(v), source: 'PAPER' });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const WHY: Record<ClosedTrade['reason'], string> = {
+  stop: 'stop de proteção',
+  signal: 'sinal de saída',
+  emergency: 'parada de emergência',
+  external: 'posição vendida fora do robô',
+};
+
 export class TradingEngine {
-  readonly broker: PaperBroker;
+  readonly venue: Venue;
   readonly risk: RiskEngine;
+  private readonly source: DataSource;
+  private readonly tag: string;
   private readonly agents = new Map<string, Runtime>();
   private readonly candles = new Map<string, Candle[]>();
   private readonly lastEvaluated = new Map<string, number>();
@@ -69,6 +82,7 @@ export class TradingEngine {
   private system: SystemStatus = 'RUNNING';
   private lab = { running: 0, evaluatedTotal: 0, index: 0 };
   private busy = false;
+  private halted = false;
   private ticks = 0;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
@@ -78,16 +92,20 @@ export class TradingEngine {
     this.log = deps.log ?? (() => {});
     const saved = deps.store.load();
     const { cfg } = deps;
-    this.broker = new PaperBroker(saved?.broker ?? PaperBroker.fresh(cfg.initialBalance), cfg.feeRate);
-    const goal = cfg.goalPctOfAllocation * cfg.risk.positionFraction * this.broker.state.initialBalance;
-    this.risk = new RiskEngine(cfg.risk, this.broker.state.initialBalance, goal, saved?.risk ?? RiskEngine.fresh(this.broker.state.cash, this.now()));
+    this.venue = deps.venue ?? new PaperVenue(saved?.broker ?? PaperBroker.fresh(cfg.initialBalance), cfg.feeRate);
+    this.venue.persist = () => this.deps.store.save(this.saved());
+    this.source = SOURCE_OF[this.venue.mode];
+    this.tag = this.venue.mode === 'LIVE' ? '[REAL] ' : this.venue.mode === 'TESTNET' ? '[TESTNET] ' : '';
+    const initial = this.venue.state.initialBalance;
+    const goal = cfg.goalPctOfAllocation * cfg.risk.positionFraction * initial;
+    this.risk = new RiskEngine(cfg.risk, initial, goal, saved?.risk ?? RiskEngine.fresh(this.venue.state.cash, this.now()), this.source);
     if (saved) {
       this.lab = { running: 0, evaluatedTotal: saved.lab.evaluatedTotal, index: saved.lab.index };
       for (const [id, t] of Object.entries(saved.lastEvaluated ?? {})) this.lastEvaluated.set(id, t);
       this.rules = saved.rules ?? {};
       this.rulesAt = saved.rulesAt ?? 0;
       this.quotes = saved.quotes ?? {};
-      if (saved.broker.initialBalance !== cfg.initialBalance) {
+      if (this.venue.mode === 'PAPER' && saved.broker.initialBalance !== cfg.initialBalance) {
         this.log(`Carteira salva começou com ${saved.broker.initialBalance} USDT (config pede ${cfg.initialBalance}). Para recomeçar: npm run reset`);
       }
     }
@@ -131,29 +149,34 @@ export class TradingEngine {
     this.send('agent.status_changed', { agentId: id, state });
   }
 
+  private metric(v: number | null): Metric {
+    return v === null ? { value: null, source: 'UNAVAILABLE' } : { value: round2(v), source: this.source };
+  }
+
   private note(id: string, text: string) {
     const a = this.agents.get(id);
     if (a) a.lastEvent = text;
   }
 
   equity(): number {
-    return this.broker.equity(this.quotes);
+    return this.venue.equity(this.quotes);
   }
 
   finance(): FinanceInfo {
-    const s = this.broker.state;
+    const s = this.venue.state;
     const equity = this.equity();
+    const m = (v: number | null) => this.metric(v);
     return {
       currency: 'USDT',
-      initialBalance: paper(s.initialBalance),
-      currentBalance: paper(s.cash),
-      equity: paper(equity),
-      realizedPnl: paper(s.realizedPnl),
-      unrealizedPnl: paper(this.broker.unrealized(this.quotes)),
-      netPnl: paper(equity - s.initialBalance),
-      openTrades: paper(this.broker.openCount()),
-      closedTrades: paper(s.closedCount),
-      winRate: paper(s.closedCount ? (s.wins / s.closedCount) * 100 : null),
+      initialBalance: m(s.initialBalance),
+      currentBalance: m(s.cash),
+      equity: m(equity),
+      realizedPnl: m(s.realizedPnl),
+      unrealizedPnl: m(this.venue.unrealized(this.quotes)),
+      netPnl: m(equity - s.initialBalance),
+      openTrades: m(this.venue.openCount()),
+      closedTrades: m(s.closedCount),
+      winRate: m(s.closedCount ? (s.wins / s.closedCount) * 100 : null),
     };
   }
 
@@ -161,7 +184,7 @@ export class TradingEngine {
     return [
       { id: 'feed', name: 'Preços Binance (públicos)', status: this.feed },
       { id: 'risk', name: 'Motor de risco', status: this.risk.state.paused ? 'DEGRADED' : 'UP' },
-      { id: 'paper', name: 'Corretora PAPER', status: 'UP' },
+      { id: 'paper', name: this.venue.label, status: this.halted ? 'DOWN' : this.venue.health() },
       { id: 'lab', name: 'Strategy Lab', status: 'UP' },
     ];
   }
@@ -176,7 +199,7 @@ export class TradingEngine {
       state: a.state,
       strategy: a.strategy,
       tradesAnalyzed: a.tradesAnalyzed,
-      pnl: a.pnl === null ? { value: null, source: 'UNAVAILABLE' } : paper(a.pnl),
+      pnl: this.metric(a.pnl),
       lastEvent: a.lastEvent,
       suspendedReason: this.risk.isSuspended(a.id, now) ? this.risk.suspensionReason(a.id) : null,
     }));
@@ -184,7 +207,7 @@ export class TradingEngine {
       type: 'snapshot',
       ts: new Date(now).toISOString(),
       payload: {
-        mode: 'PAPER',
+        mode: MODE_OF[this.venue.mode],
         system: { status: this.system },
         agents,
         finance: this.finance(),
@@ -201,7 +224,7 @@ export class TradingEngine {
     return {
       version: 1,
       createdAt: this.deps.store.load()?.createdAt ?? new Date(this.now()).toISOString(),
-      broker: this.broker.state,
+      broker: this.venue.state,
       risk: this.risk.state,
       agents,
       lab: { evaluatedTotal: this.lab.evaluatedTotal, index: this.lab.index },
@@ -219,6 +242,8 @@ export class TradingEngine {
    * (desligado quando o motor só está sendo reconstruído a partir do estado salvo).
    */
   async init(opts: { announce?: boolean } = {}): Promise<void> {
+    // na Binance: confere a chave, o saldo e as regras antes de qualquer coisa (lança erro se algo não estiver seguro)
+    await this.venue.init();
     const fresh = Object.keys(this.rules).length >= SYMBOLS.length && this.now() - this.rulesAt < 24 * 3600_000;
     if (!fresh) {
       try {
@@ -236,7 +261,7 @@ export class TradingEngine {
 
   /** Um passo do motor. Seguro chamar em intervalos: não roda dois ao mesmo tempo. */
   async tick(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.halted) return;
     this.busy = true;
     try {
       await this.step();
@@ -264,6 +289,19 @@ export class TradingEngine {
       this.log(`Falha ao buscar preços (${this.feedFailures}x): ${String(err)}`);
     }
 
+    // stops e ordens pendentes (na Binance o stop fica registrado lá; aqui só conferimos)
+    const maxAge = this.deps.cfg.risk.maxQuoteAgeMs;
+    const fresh = this.feed === 'DOWN' ? {} : Object.fromEntries(Object.entries(this.quotes).filter(([, q]) => now - q.at <= maxAge));
+    try {
+      for (const trade of await this.venue.sync(fresh, now)) {
+        const t = TRADERS.find((x) => x.id === trade.agentId);
+        if (t) this.closed(t, trade, now);
+        changed = true;
+      }
+    } catch (err) {
+      this.log(`${this.tag}Falha ao conferir stops: ${String(err)}`);
+    }
+
     // suspensões vencidas
     this.handleRisk(this.risk.checkResumes(now), now);
 
@@ -273,12 +311,19 @@ export class TradingEngine {
 
     for (const t of TRADERS) {
       if (this.risk.isSuspended(t.id, now)) continue;
-      const quote = this.quotes[t.symbol];
-      if (!quote || now - quote.at > this.deps.cfg.risk.maxQuoteAgeMs || this.feed === 'DOWN') {
+      const quote = fresh[t.symbol];
+      if (!quote) {
         this.setState(t.id, 'IDLE');
         continue;
       }
-      const result = this.runTrader(t, quote, now);
+      let result: Awaited<ReturnType<TradingEngine['runTrader']>>;
+      try {
+        result = await this.runTrader(t, quote, now);
+      } catch (err) {
+        this.log(`${this.tag}${t.name}: erro ao operar ${t.symbol}: ${String(err)}`);
+        this.setState(t.id, 'WAITING');
+        continue;
+      }
       changed ||= result.traded;
       if (result.reviewed) irisReviews += 1;
       if (result.riskEvents.some((e) => e.kind === 'agent_suspended')) irisEnforced = true;
@@ -314,18 +359,10 @@ export class TradingEngine {
     stale.forEach(([key], i) => this.candles.set(key, fresh[i]!));
   }
 
-  private runTrader(t: TraderDef, quote: Quote, now: number): { traded: boolean; reviewed: boolean; riskEvents: RiskEvent[] } {
+  private async runTrader(t: TraderDef, quote: Quote, now: number): Promise<{ traded: boolean; reviewed: boolean; riskEvents: RiskEvent[] }> {
     const out = { traded: false, reviewed: false, riskEvents: [] as RiskEvent[] };
     const a = this.agents.get(t.id)!;
-    const pos = this.broker.position(t.id);
-
-    // stop: sempre vale, mesmo com o sistema pausado
-    if (pos && quote.bid <= pos.stopPrice) {
-      const trade = this.broker.sell(t.id, quote, 'stop', now)!;
-      out.traded = true;
-      out.riskEvents = this.closed(t, trade, now);
-      return out;
-    }
+    const pos = this.venue.position(t.id);
 
     const closed = (this.candles.get(`${t.symbol}|${t.strategy.interval}`) ?? []).filter((c) => c.closeTime < now);
     const last = closed.at(-1);
@@ -343,30 +380,37 @@ export class TradingEngine {
 
     const signal = t.strategy.evaluate(closed, Boolean(pos));
     if (signal.action === 'SELL' && pos) {
-      const trade = this.broker.sell(t.id, quote, 'signal', now)!;
+      const trade = await this.venue.sell(t.id, quote, 'signal', now);
+      if (!trade) {
+        this.note(t.id, `Venda de ${t.symbol} não concluída; o stop continua protegendo a posição`);
+        this.setState(t.id, 'WAITING');
+        return out;
+      }
       out.traded = true;
-      out.riskEvents = this.closed(t, trade, now, signal.reason);
+      out.riskEvents = this.closed(t, trade, now, trade.reason === 'signal' ? signal.reason : undefined);
       return out;
     }
     if (signal.action === 'BUY' && !pos) {
       out.reviewed = true;
       const rules = this.rules[t.symbol] ?? FALLBACK_RULES;
-      const size = this.risk.sizeEntry({ equity: this.equity(), cash: this.broker.state.cash, openCount: this.broker.openCount(), minNotional: rules.minNotional });
+      const size = this.risk.sizeEntry({ equity: this.equity(), cash: this.venue.state.cash, openCount: this.venue.openCount(), minNotional: rules.minNotional });
       if (!size.ok) {
         this.note(t.id, `Sinal de compra recusado pelo risco: ${size.reason}`);
-        this.log(`${t.name}: compra ${t.symbol} recusada — ${size.reason}`);
+        this.log(`${this.tag}${t.name}: compra ${t.symbol} recusada — ${size.reason}`);
         this.setState(t.id, 'WAITING');
         return out;
       }
-      const res = this.broker.buy(t.id, t.symbol, quote, size.notional, rules, this.risk.stopPrice(quote.ask), now);
+      const res = await this.venue.buy({ agentId: t.id, symbol: t.symbol, quote, notional: size.notional, rules, stopPrice: this.risk.stopPrice(quote.ask), now });
       if (!res.ok) {
         this.note(t.id, `Compra não executada: ${res.reason}`);
+        this.log(`${this.tag}${t.name}: compra ${t.symbol} não executada — ${res.reason}`);
         this.setState(t.id, 'WAITING');
         return out;
       }
       out.traded = true;
-      this.note(t.id, `Comprou ${t.symbol} a ${quote.ask} (${signal.reason})`);
-      this.log(`COMPRA ${t.symbol} ${res.position.qty} @ ${quote.ask} = ${res.cost.toFixed(2)} USDT (${t.name}: ${signal.reason})`);
+      const price = res.position.entryPrice;
+      this.note(t.id, `Comprou ${t.symbol} a ${price} (${signal.reason})`);
+      this.log(`${this.tag}COMPRA ${t.symbol} ${res.position.qty} @ ${price} = ${res.cost.toFixed(2)} USDT, stop ${res.position.stopPrice} (${t.name}: ${signal.reason})`);
       this.setState(t.id, 'EXECUTING');
       this.send('trade.opened', { tradeId: res.tradeId, agentId: t.id, symbol: t.symbol, side: 'BUY', finance: this.finance(), agentStats: { tradesAnalyzed: a.tradesAnalyzed } });
       return out;
@@ -378,17 +422,17 @@ export class TradingEngine {
   private closed(t: TraderDef, trade: ClosedTrade, now: number, reason?: string): RiskEvent[] {
     const a = this.agents.get(t.id)!;
     a.pnl = (a.pnl ?? 0) + trade.pnl;
-    const why = trade.reason === 'stop' ? 'stop de proteção' : (reason ?? 'sinal de saída');
+    const why = reason ?? WHY[trade.reason];
     this.note(t.id, `Vendeu ${t.symbol} a ${trade.exitPrice} (${why}), resultado ${trade.pnl.toFixed(4)} USDT`);
-    this.log(`VENDA ${t.symbol} ${trade.qty} @ ${trade.exitPrice} → ${trade.pnl >= 0 ? '+' : ''}${trade.pnl.toFixed(4)} USDT (${t.name}: ${why})`);
+    this.log(`${this.tag}VENDA ${t.symbol} ${trade.qty} @ ${trade.exitPrice} → ${trade.pnl >= 0 ? '+' : ''}${trade.pnl.toFixed(4)} USDT (${t.name}: ${why})`);
     this.setState(t.id, 'EXECUTING');
     this.send('trade.closed', {
       tradeId: trade.id,
       agentId: t.id,
       symbol: t.symbol,
-      pnl: { value: Math.round(trade.pnl * 10000) / 10000, source: 'PAPER' },
+      pnl: { value: Math.round(trade.pnl * 10000) / 10000, source: this.source },
       finance: this.finance(),
-      agentStats: { pnl: paper(a.pnl), tradesAnalyzed: a.tradesAnalyzed },
+      agentStats: { pnl: this.metric(a.pnl), tradesAnalyzed: a.tradesAnalyzed },
     });
     const events = this.risk.onTradeClosed(t.id, trade.pnl, now);
     this.handleRisk(events, now);
@@ -404,7 +448,7 @@ export class TradingEngine {
           a.state = 'SUSPENDED';
           this.note(e.agentId, `Suspenso: ${e.reason}`);
           this.send('agent.suspended', { agentId: e.agentId, reason: e.reason });
-          this.log(`${a.name} SUSPENSO — ${e.reason}`);
+          this.log(`${this.tag}${a.name} SUSPENSO — ${e.reason}`);
           break;
         }
         case 'agent_resumed': {
@@ -424,7 +468,7 @@ export class TradingEngine {
         case 'paused':
           this.send('risk.limit_reached', { limit: 'global', reason: e.reason, risk: this.risk.info(this.equity()) });
           this.note(RISK_AGENT.id, `Pausou novas entradas: ${e.reason}`);
-          this.log(`SISTEMA PAUSADO — ${e.reason}`);
+          this.log(`${this.tag}SISTEMA PAUSADO — ${e.reason}`);
           break;
         case 'level':
           this.send('system.status_changed', { risk: this.risk.info(this.equity()) });
@@ -434,6 +478,49 @@ export class TradingEngine {
           break;
       }
     }
+  }
+
+  // ------------------------------------------------------------------ parada de emergência
+
+  get isHalted(): boolean {
+    return this.halted;
+  }
+
+  /**
+   * Vende todas as posições do robô e para o motor (sem novas operações até reiniciar).
+   * Espera o ciclo em andamento terminar para não enviar ordens ao mesmo tempo.
+   */
+  async emergencyStop(why: string): Promise<{ sold: number; failed: string[] }> {
+    this.halted = true;
+    for (let i = 0; i < 600 && this.busy; i++) await sleep(100);
+    this.busy = true;
+    const result = { sold: 0, failed: [] as string[] };
+    try {
+      const now = this.now();
+      this.log(`${this.tag}PARADA DE EMERGÊNCIA — ${why}`);
+      for (const t of TRADERS) {
+        if (!this.venue.position(t.id)) continue;
+        try {
+          const trade = await this.venue.sell(t.id, this.quotes[t.symbol], 'emergency', now);
+          if (trade) {
+            this.closed(t, trade, now);
+            result.sold += 1;
+          } else result.failed.push(t.symbol);
+        } catch (err) {
+          this.log(`${this.tag}${t.name}: não consegui vender ${t.symbol}: ${String(err)}`);
+          result.failed.push(t.symbol);
+        }
+      }
+      for (const t of TRADERS) this.setState(t.id, 'IDLE');
+      this.system = 'STOPPED';
+      this.note(RISK_AGENT.id, `Parada de emergência: ${why}`);
+      this.send('system.status_changed', { status: 'STOPPED', risk: this.risk.info(this.equity()), services: this.services() });
+      this.deps.emit(this.snapshot());
+      this.deps.store.save(this.saved());
+    } finally {
+      this.busy = false;
+    }
+    return result;
   }
 
   // ------------------------------------------------------------------ Strategy Lab
